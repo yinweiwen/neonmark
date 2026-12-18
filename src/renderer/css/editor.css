@@ -1,0 +1,100 @@
+/* NeonMark · 源码编辑器（CodeMirror 5 皮肤） */
+.CodeMirror {
+  height: 100%;
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * .92);
+  line-height: 1.72;
+  color: var(--text);
+  background: var(--editor-bg);
+}
+.CodeMirror-lines { padding: 22px 0 140px; }
+.CodeMirror pre.CodeMirror-line, .CodeMirror pre.CodeMirror-line-like { padding: 0 22px 0 14px; }
+.CodeMirror-gutters { background: var(--editor-bg); border-right: 1px solid var(--cm-border); }
+.CodeMirror-linenumber { color: var(--cm-gutter-text); padding: 0 10px 0 16px; min-width: 40px; }
+.CodeMirror-cursor { border-left: 2px solid var(--cm-cursor); }
+.CodeMirror-selected { background: var(--cm-selection) !important; }
+.CodeMirror-focused .CodeMirror-selected { background: var(--cm-selection) !important; }
+.CodeMirror-activeline-background { background: var(--cm-active); }
+.CodeMirror-activeline-gutter { background: var(--cm-active); }
+.CodeMirror-placeholder { color: var(--text-mute); }
+.CodeMirror-focused { outline: none; }
+.CodeMirror-matchingbracket { color: var(--accent) !important; text-shadow: 0 0 8px var(--glow); }
+.CodeMirror-scroll { overflow-x: hidden; }
+
+/* Markdown 语义着色 */
+.cm-s-neonmark .cm-header { color: var(--h1-a); font-weight: 700; }
+.cm-s-neonmark .cm-header-1 { color: var(--h1-a); font-size: 1.22em; }
+.cm-s-neonmark .cm-header-2 { color: var(--h2-a); font-size: 1.12em; }
+.cm-s-neonmark .cm-header-3 { color: var(--h3); }
+.cm-s-neonmark .cm-header-4 { color: var(--h4); }
+.cm-s-neonmark .cm-header-5 { color: var(--h5); }
+.cm-s-neonmark .cm-header-6 { color: var(--h6); }
+.cm-s-neonmark .cm-strong { color: var(--accent-3); font-weight: 700; }
+.cm-s-neonmark .cm-em { color: var(--h2-a); font-style: italic; }
+.cm-s-neonmark .cm-strikethrough { color: var(--text-mute); text-decoration: line-through; }
+.cm-s-neonmark .cm-link { color: var(--link); }
+.cm-s-neonmark .cm-string { color: var(--hl-str); }
+.cm-s-neonmark .cm-quote { color: var(--text-dim); }
+.cm-s-neonmark .cm-comment { color: var(--hl-com); }
+.cm-s-neonmark .cm-variable-2 { color: var(--accent); }
+.cm-s-neonmark .cm-variable-3 { color: var(--accent-3); }
+.cm-s-neonmark .cm-keyword { color: var(--hl-key); }
+.cm-s-neonmark .cm-hr { color: var(--hr-a); font-weight: 700; }
+.cm-s-neonmark .cm-image { color: var(--accent-2); }
+.cm-s-neonmark .cm-image-alt-text { color: var(--text-dim); }
+.cm-s-neonmark .cm-image-marker { color: var(--accent-2); }
+.cm-s-neonmark .cm-builtin { color: var(--hl-builtin); }
+.cm-s-neonmark .cm-error { color: var(--hl-del); }
+.cm-s-neonmark .cm-formatting { color: var(--text-mute); }
+.cm-s-neonmark .cm-formatting-header { color: var(--h1-a); }
+.cm-s-neonmark .cm-formatting-strong { color: var(--accent-3); }
+.cm-s-neonmark .cm-formatting-em { color: var(--h2-a); }
+.cm-s-neonmark .cm-formatting-code { color: var(--code-inline-text); }
+.cm-s-neonmark .cm-formatting-link { color: var(--link); }
+.cm-s-neonmark .cm-formatting-quote { color: var(--quote-bar-a); }
+.cm-s-neonmark .cm-formatting-list, .cm-s-neonmark .cm-formatting-task { color: var(--accent); }
+/* 围栏代码内的通用语法着色 */
+.cm-s-neonmark .cm-number { color: var(--hl-num); }
+.cm-s-neonmark .cm-atom { color: var(--hl-num); }
+.cm-s-neonmark .cm-def { color: var(--hl-fn); }
+.cm-s-neonmark .cm-variable { color: var(--hl-var); }
+.cm-s-neonmark .cm-type { color: var(--hl-type); }
+.cm-s-neonmark .cm-tag { color: var(--hl-tag); }
+.cm-s-neonmark .cm-attribute { color: var(--hl-attr); }
+.cm-s-neonmark .cm-property { color: var(--hl-attr); }
+.cm-s-neonmark .cm-operator { color: var(--hl-meta); }
+.cm-s-neonmark .cm-meta { color: var(--hl-meta); }
+.cm-s-neonmark .cm-qualifier { color: var(--hl-type); }
+
+/* 查找面板 */
+.CodeMirror-dialog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--pop-bg);
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+.CodeMirror-dialog input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  background: var(--editor-bg);
+  color: var(--text);
+  outline: none;
+  font: inherit;
+}
+.CodeMirror-dialog input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--btn-ring); }
+.CodeMirror-search-hint { color: var(--text-mute); font-size: 11px; }
+.CodeMirror-search-match { background: var(--mark-bg); border-radius: 3px; }
+.CodeMirror-search-match.cm-searching { background: var(--accent); color: var(--seg-on-text); }

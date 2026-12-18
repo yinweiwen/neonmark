@@ -1,0 +1,25 @@
+{
+  "name": "neonmark",
+  "productName": "NeonMark",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NeonMark — 霓虹电玩风格的 Markdown 查看/编辑器（macOS, Electron）",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "vendor": "node build/vendor.js",
+    "test": "electron tests/smoke.js",
+    "smoke": "electron tests/smoke.js",
+    "package": "bash build/package.sh"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "dependencies": {
+    "@highlightjs/cdn-assets": "^11.13.0",
+    "codemirror": "^5.65.20",
+    "dompurify": "^3.5.1",
+    "katex": "^0.19.1",
+    "marked": "^18.4.2"
+  }
+}

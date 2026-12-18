@@ -1,0 +1,12 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 自测截图（每次 npm test 重新生成）
+tests/out/
+
+# macOS / 编辑器
+.DS_Store
+*.log
+.idea/
+.vscode/
