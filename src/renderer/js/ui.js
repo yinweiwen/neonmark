@@ -162,13 +162,12 @@
     const t = e.target;
     if (previewAction(t)) { e.preventDefault(); e.stopPropagation(); return; }
     if (NM.app.mode() !== 'live') return;
-    if (NM.live.isActive()) return;
-    const blk = t.closest('.blk');
-    if (blk) { NM.live.start(+blk.dataset.i, { caret: 'end' }); e.preventDefault(); return; }
     if (t.closest('.live-card')) return;
-    const text = NM.app.getText();
-    NM.live.startNew(text.trimEnd().length);
-    e.preventDefault();
+    const blk = t.closest('.blk');
+    if (blk && !NM.live.isActive() && NM.live.needsCard(+blk.dataset.i)) {
+      NM.live.start(+blk.dataset.i, { caret: 'end' });
+      e.preventDefault();
+    }
   }
 
   function copyCode(btn) {

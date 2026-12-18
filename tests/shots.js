@@ -59,6 +59,25 @@ async function run() {
   await sleep(500);
   await shot('live.png');
 
+  /* 直接编辑状态：进入表格块编辑，光标落在单元格里 → 浮动工具条 */
+  await js('(function () {' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.type === "table"; });' +
+    'NM.live.start(i, {});' +
+    'var blk = Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0];' +
+    'blk.scrollIntoView({ block: "center" });' +
+    'var cell = blk.querySelector("tbody tr td");' +
+    'var r = document.createRange(); r.selectNodeContents(cell); r.collapse(false);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'document.dispatchEvent(new Event("selectionchange"));' +
+    'return true;' +
+    '})()');
+  await sleep(500);
+  await shot('editing.png');
+  await js('NM.live.commit()');
+  await js('document.getElementById("pane-preview").scrollTo(0, 0)');
+  await sleep(300);
+
   await js('NM.app.setMode("split")');
   await sleep(600);
   await shot('split.png');

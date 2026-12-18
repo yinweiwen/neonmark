@@ -198,7 +198,7 @@
       const src = resolveUrl(token.href, ctx.docDir);
       const title = token.title ? ' title="' + esc(token.title) + '"' : '';
       const cap = token.title ? '<figcaption>' + esc(token.title) + '</figcaption>' : '';
-      return '<figure class="md-figure"><img src="' + esc(src) + '" alt="' + esc(token.text || '') + '"' + title + ' loading="lazy" data-zoom>' + cap + '</figure>';
+      return '<figure class="md-figure"><img src="' + esc(src) + '" data-raw="' + esc(token.href || '') + '" alt="' + esc(token.text || '') + '"' + title + ' loading="lazy" data-zoom>' + cap + '</figure>';
     };
 
     r.link = function (token) {
@@ -206,7 +206,7 @@
       const href = String(token.href || '');
       const ext = /^(https?:|mailto:)/i.test(href);
       const title = token.title ? ' title="' + esc(token.title) + '"' : '';
-      return '<a href="' + esc(href) + '"' + title + (ext ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + inner + '</a>';
+      return '<a href="' + esc(href) + '" data-raw="' + esc(href) + '"' + title + (ext ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + inner + '</a>';
     };
 
     const origListitem = r.listitem;

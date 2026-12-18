@@ -201,6 +201,7 @@
   }
 
   function loadDoc(doc) {
+    NM.live.reset();
     state.text = doc.content;
     state.path = doc.path || null;
     syncing = true;
@@ -322,6 +323,7 @@
   /* ---------------- 预览交互 ---------------- */
 
   function toggleTask(cb) {
+    NM.live.commit();
     const blk = cb.closest('.blk');
     if (!blk) return;
     const b = state.blocks[+blk.dataset.i];

@@ -132,58 +132,365 @@ async function run() {
     '})()');
   check('分块区间连续且覆盖全文', map.contiguous && map.rawOk && map.joined, JSON.stringify(map));
 
-  /* 3. 实时编辑 */
-  const live = await js('(async function () {' +
-    'var bs = NM.app.blocks(); var i = bs.findIndex(function (b) { return b.type === "paragraph"; });' +
-    'NM.live.start(i);' +
-    'var ta = document.querySelector(".live-card .live-input");' +
-    'if (!ta) return { ok: false };' +
+  /* 3. 直接编辑：点段落即改，不弹源码框 */
+  const live = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("正文可选") >= 0; });' +
+    'var started = NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var p = blk.querySelector("p");' +
     'var before = NM.app.getText();' +
-    'ta.value = ta.value + " 【实时编辑】";' +
-    'ta.dispatchEvent(new Event("input", { bubbles: true }));' +
+    'p.appendChild(document.createTextNode(" 【直接编辑】"));' +
+    'blk.dispatchEvent(new Event("input", { bubbles: true }));' +
     'var mid = NM.app.getText();' +
-    'await new Promise(function (r) { setTimeout(r, 220); });' +
-    'var outHas = document.querySelector(".live-out").textContent.indexOf("【实时编辑】") >= 0;' +
+    'var noCard = !document.querySelector(".live-card");' +
+    'var editable = blk.getAttribute("contenteditable") === "true";' +
+    'var stillEditing = NM.live.isActive() && NM.live.activeBlockIndex() === i;' +
     'NM.live.commit();' +
-    'return { ok: true, srcChanged: mid !== before && mid.indexOf("【实时编辑】") > 0, livePreview: outHas,' +
-    ' cardGone: !document.querySelector(".live-card"),' +
-    ' domHas: document.getElementById("preview").textContent.indexOf("【实时编辑】") > 0,' +
+    'return { started: started, i: i, srcChanged: mid !== before && mid.indexOf("【直接编辑】") > 0,' +
+    ' noCard: noCard, editable: editable, stillEditing: stillEditing,' +
+    ' notEditable: !blk.hasAttribute("contenteditable"),' +
+    ' domHas: document.getElementById("preview").textContent.indexOf("【直接编辑】") > 0,' +
     ' dirty: NM.app.isDirty() };' +
     '})()');
-  check('实时模式：点段落进入编辑并写回源码', live.ok && live.srcChanged && live.cardGone && live.domHas, JSON.stringify(live));
-  check('实时模式：编辑时下方即时预览', live.livePreview);
+  check('实时模式：直接在渲染内容上编辑并写回源码', live.started && live.srcChanged && live.noCard && live.editable && live.stillEditing && live.notEditable && live.domHas, JSON.stringify(live));
+  check('实时模式：编辑后文档标记为已修改', live.dirty);
 
-  /* 4. 回车换段 */
+  /* 4. 回车拆段 / 块首退格并段 */
   const split = await js('(function () {' +
-    'var bs = NM.app.blocks(); var i = bs.findIndex(function (b) { return b.type === "paragraph"; });' +
-    'NM.live.start(i);' +
-    'var ta = document.querySelector(".live-card .live-input");' +
-    'ta.setSelectionRange(ta.value.length, ta.value.length);' +
-    'ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));' +
-    'var ta2 = document.querySelector(".live-card .live-input");' +
-    'var newCard = !!ta2 && ta2.value === "";' +
-    'ta2.value = "新段落内容";' +
-    'ta2.dispatchEvent(new Event("input", { bubbles: true }));' +
-    'var beforeCommit = NM.app.getText().indexOf("新段落内容") < 0;' +
-    'NM.live.commit();' +
-    'return { newCard: newCard, beforeCommit: beforeCommit, after: NM.app.getText().indexOf("新段落内容") > 0, noCard: !document.querySelector(".live-card") };' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("正文可选") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var tn = blk.querySelector("p").firstChild;' +
+    'var r = document.createRange(); r.setStart(tn, 2); r.collapse(true);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'var n0 = NM.app.blocks().filter(function (b) { return !b.hidden; }).length;' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));' +
+    'var n1 = NM.app.blocks().filter(function (b) { return !b.hidden; }).length;' +
+    'var idx = NM.live.activeBlockIndex();' +
+    'var caretBlk = idx >= 0 ? findBlk(idx) : null;' +
+    'return { n0: n0, n1: n1, idx: idx, stillActive: NM.live.isActive(),' +
+    ' caretText: caretBlk ? caretBlk.textContent.slice(0, 10) : "",' +
+    ' src: NM.app.getText().indexOf("正文\\n\\n可选") >= 0 };' +
     '})()');
-  check('实时模式：回车新建段落', split.newCard && split.beforeCommit && split.after && split.noCard, JSON.stringify(split));
+  check('实时模式：回车把段落拆成两块，光标落在新块', split.n1 === split.n0 + 1 && split.stillActive && split.caretText.indexOf('可选') === 0 && split.src, JSON.stringify(split));
+
+  const merge = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var idx = NM.live.activeBlockIndex();' +
+    'var blk = findBlk(idx);' +
+    'var tn = blk.querySelector("p").firstChild;' +
+    'var r = document.createRange(); r.setStart(tn, 0); r.collapse(true);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'var n0 = NM.app.blocks().filter(function (b) { return !b.hidden; }).length;' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));' +
+    'var n1 = NM.app.blocks().filter(function (b) { return !b.hidden; }).length;' +
+    'var idx2 = NM.live.activeBlockIndex();' +
+    'var caretBlk = idx2 >= 0 ? findBlk(idx2) : null;' +
+    'return { n0: n0, n1: n1, idx2: idx2, stillActive: NM.live.isActive(),' +
+    ' joined: NM.app.getText().indexOf("正文可选") >= 0,' +
+    ' caretText: caretBlk ? caretBlk.textContent.slice(0, 8) : "" };' +
+    '})()');
+  check('实时模式：块首退格并回上一段', merge.n1 === merge.n0 - 1 && merge.stillActive && merge.joined && merge.caretText.indexOf('正文可选') === 0, JSON.stringify(merge));
 
   /* 5. 菜单快捷键（真实菜单项） */
   await js('(function () {' +
-    'var bs = NM.app.blocks(); var i = bs.findIndex(function (b) { return b.type === "paragraph"; });' +
-    'NM.live.start(i); var ta = document.querySelector(".live-card .live-input"); ta.setSelectionRange(0, 4); return true;' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("正文可选") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var tn = blk.querySelector("p").firstChild;' +
+    'var r = document.createRange(); r.setStart(tn, 0); r.setEnd(tn, 4);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'return true;' +
     '})()');
   clickMenu('bold');
   await sleep(250);
-  const boldVal = await js('document.querySelector(".live-card .live-input").value.slice(0, 10)');
-  check('菜单 ⌘B 加粗（实时模式）', boldVal.indexOf('**') === 0, boldVal);
+  const boldSrc = await js('(function () { var b = NM.app.blocks()[NM.live.activeBlockIndex()]; return b ? b.raw.slice(0, 16) : ""; })()');
+  check('菜单 ⌘B 加粗（实时模式）', boldSrc.indexOf('**正文可选**') === 0, boldSrc);
   clickMenu('h2');
   await sleep(250);
-  const h2Val = await js('document.querySelector(".live-card .live-input").value.slice(0, 14)');
-  check('菜单 ⌘2 标题（实时模式）', h2Val.indexOf('## ') === 0, h2Val);
+  const h2Src = await js('(function () { var b = NM.app.blocks()[NM.live.activeBlockIndex()]; return b ? b.raw.slice(0, 18) : ""; })()');
+  check('菜单 ⌘2 标题（实时模式）', h2Src.indexOf('## **正文可选**') === 0, h2Src);
   await js('NM.live.commit()');
+
+  /* 5b. 表格：单元格内直接编辑 + 行列增减 + 删除表格 */
+  const tbl = await js('(async function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.type === "table"; });' +
+    'var started = NM.live.start(i, {});' +
+    'var blk = findBlk(i);' +
+    'var table = blk.querySelector("table");' +
+    'var cell = table.querySelector("tbody tr td");' +
+    'var r = document.createRange(); r.selectNodeContents(cell); r.collapse(false);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'document.dispatchEvent(new Event("selectionchange"));' +
+    'await new Promise(function (res) { setTimeout(res, 150); });' +
+    'var tools = document.querySelector(".table-tools");' +
+    'var toolsShown = !!tools && tools.hidden === false;' +
+    'var rows0 = table.querySelectorAll("tbody tr").length;' +
+    'var cols0 = table.querySelectorAll("thead th").length;' +
+    'NM.live.tableOp("row-below");' +
+    'var rows1 = table.querySelectorAll("tbody tr").length;' +
+    'NM.live.tableOp("col-right");' +
+    'var cols1 = table.querySelectorAll("thead th").length;' +
+    'var raw = NM.app.blocks()[i].raw;' +
+    'var pipeLines = raw.split("\\n").filter(function (l) { return l.trim().charAt(0) === "|"; });' +
+    'var srcRows = pipeLines.length;' +
+    'var srcCols = pipeLines[0].split("|").length - 2;' +
+    'return { started: started, toolsShown: toolsShown, rows0: rows0, rows1: rows1, cols0: cols0, cols1: cols1, srcRows: srcRows, srcCols: srcCols };' +
+    '})()');
+  check('实时模式：光标在单元格时出现表格工具条', tbl.started && tbl.toolsShown, JSON.stringify(tbl));
+  check('实时模式：表格下方插行 / 右侧插列并写回源码', tbl.rows1 === tbl.rows0 + 1 && tbl.cols1 === tbl.cols0 + 1 && tbl.srcRows === tbl.rows0 + 3 && tbl.srcCols === tbl.cols0 + 1, JSON.stringify(tbl));
+
+  const tblDel = await js('(function () {' +
+    'var before = document.querySelectorAll("#preview table").length;' +
+    'NM.live.tableOp("table-del");' +
+    'var after = document.querySelectorAll("#preview table").length;' +
+    'NM.live.commit();' +
+    'return { before: before, after: after, idle: !NM.live.isActive() };' +
+    '})()');
+  check('实时模式：删除表格', tblDel.before === 2 && tblDel.after === 1 && tblDel.idle, JSON.stringify(tblDel));
+
+  /* 5c. Esc 撤销本次编辑 */
+  const esc = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("imgs/demo.svg") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var host = blk.querySelector("p") || blk;' +
+    'host.appendChild(document.createTextNode(" 临时"));' +
+    'blk.dispatchEvent(new Event("input", { bubbles: true }));' +
+    'var dirty = NM.app.getText().indexOf("临时") >= 0;' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));' +
+    'return { i: i, dirty: dirty, undone: NM.app.getText().indexOf("临时") < 0,' +
+    ' inactive: !NM.live.isActive(), imgKept: NM.app.getText().indexOf("imgs/demo.svg") >= 0 };' +
+    '})()');
+  check('实时模式：Esc 撤销本次编辑', esc.dirty && esc.undone && esc.inactive && esc.imgKept, JSON.stringify(esc));
+
+  /* 5d. 公式块：⌥+点击仍然走源码卡片兜底 */
+  const card = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("\\\\frac") >= 0; });' +
+    'var blk = findBlk(i);' +
+    'blk.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, altKey: true }));' +
+    'var ta = document.querySelector(".live-card .live-input");' +
+    'var hasCard = !!ta;' +
+    'var hasTex = !!ta && ta.value.indexOf("frac") >= 0;' +
+    'var katexKept = !!document.querySelector(".live-out .katex");' +
+    'NM.live.cancel();' +
+    'return { i: i, hasCard: hasCard, hasTex: hasTex, katexKept: katexKept,' +
+    ' gone: !document.querySelector(".live-card"), restored: !!findBlk(i) };' +
+    '})()');
+  check('公式块：⌥+点击打开源码卡片兜底', card.hasCard && card.hasTex && card.katexKept && card.gone && card.restored, JSON.stringify(card));
+
+  /* 5e. 块尾/块首回车、列表、引用、Delete 并块、表格键盘操作、鼠标点块 */
+  const tail = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("正文可选") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var kind0 = NM.live.activeKind();' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));' +
+    'var kind = NM.live.activeKind();' +
+    'var temp = document.querySelector("#preview .blk.is-editing:not([data-i])");' +
+    'return { kind0: kind0, kind: kind, temp: !!temp, tempText: temp ? temp.textContent : "x" };' +
+    '})()');
+  check('实时模式：块尾回车开出一个空段落', tail.kind0 === 'block' && tail.kind === 'new' && tail.temp && tail.tempText === '', JSON.stringify(tail));
+
+  const tailType = await js('(function () {' +
+    'var temp = document.querySelector("#preview .blk.is-editing:not([data-i])");' +
+    'var p = temp.querySelector("p") || temp;' +
+    'p.textContent = "";' +
+    'p.appendChild(document.createTextNode("新段落内容"));' +
+    'temp.dispatchEvent(new Event("input", { bubbles: true }));' +
+    'var src = NM.app.getText();' +
+    'var kind = NM.live.activeKind();' +
+    'var idx = NM.live.activeBlockIndex();' +
+    'var blk = idx >= 0 ? document.querySelector("#preview .blk.is-editing[data-i]") : null;' +
+    'return { inSrc: src.indexOf("新段落内容") >= 0, clean: src.indexOf("  \\n新段落内容") < 0, kind: kind, idx: idx,' +
+    ' editing: !!blk, tempGone: !document.querySelector("#preview .blk.is-editing:not([data-i])") };' +
+    '})()');
+  check('实时模式：在空段落里输入会写回源码', tailType.inSrc && tailType.clean && tailType.kind === 'block' && tailType.editing && tailType.tempGone, JSON.stringify(tailType));
+  await js('NM.live.commit()');
+
+  const head = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +'var count = function () { return NM.app.blocks().filter(function (b) { return !b.hidden; }).length; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("行内：") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var tn = blk.querySelector("p").firstChild;' +
+    'var r = document.createRange(); r.setStart(tn, 0); r.collapse(true);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'var n0 = count();' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));' +
+    'var n1 = count();' +
+    'var kind = NM.live.activeKind();' +
+    'var src = NM.app.getText();' +
+    'var kept = src.indexOf("行内：") >= 0 && src.indexOf("a^2 + b^2 = c^2") >= 0;' +
+    'NM.live.cancel();' +
+    'return { kind: kind, n0: n0, n1: n1, kept: kept, idle: !NM.live.isActive() };' +
+    '})()');
+  check('实时模式：块首回车在前面开空段落且不动源码', head.kind === 'new' && head.n1 === head.n0 && head.kept && head.idle, JSON.stringify(head));
+
+  const listSplit = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("有序列表第一项") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var tn = blk.querySelector("li").firstChild;' +
+    'var r = document.createRange(); r.setStart(tn, 2); r.collapse(true);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));' +
+    'var src = NM.app.getText();' +
+    'return { i: i, active: NM.live.isActive(), split: src.indexOf("1. 有序\\n1. 列表第一项") >= 0 };' +
+    '})()');
+  check('实时模式：列表项内回车拆成两项', listSplit.active && listSplit.split, JSON.stringify(listSplit));
+
+  const unlist = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("第二项") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var tn = blk.querySelector("li").firstChild;' +
+    'var r = document.createRange(); r.setStart(tn, 0); r.collapse(true);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));' +
+    'var idx = NM.live.activeBlockIndex();' +
+    'var b = idx >= 0 ? NM.app.blocks()[idx] : null;' +
+    'return { idx: idx, type: b ? b.type : "", raw: b ? b.raw.slice(0, 20) : "", active: NM.live.isActive() };' +
+    '})()');
+  check('实时模式：列表项行首退格取消列表标记', unlist.type === 'paragraph' && unlist.raw.indexOf('有序') === 0 && unlist.active, JSON.stringify(unlist));
+  await js('NM.live.commit()');
+
+  const quote = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("引用块") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var tn = blk.querySelector("blockquote p").firstChild;' +
+    'var r = document.createRange(); r.setStart(tn, 3); r.collapse(true);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));' +
+    'var src = NM.app.getText();' +
+    'return { i: i, active: NM.live.isActive(), split: src.indexOf("> 引用块\\n> ：左边") >= 0 };' +
+    '})()');
+  check('实时模式：引用行内回车拆成两行引用', quote.active && quote.split, JSON.stringify(quote));
+  await js('NM.live.commit()');
+
+  const del = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +'var count = function () { return NM.app.blocks().filter(function (b) { return !b.hidden; }).length; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("三、公式") >= 0; });' +
+    'NM.live.start(i, { caret: "end" });' +
+    'var blk = findBlk(i);' +
+    'var h = blk.querySelector("h1,h2,h3,h4,h5,h6");' +
+    'var tn = h.lastChild;' +
+    'var len = tn && tn.nodeValue ? tn.nodeValue.length : 0;' +
+    'var r = document.createRange(); r.setStart(tn, len); r.collapse(true);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'var n0 = count();' +
+    'blk.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));' +
+    'var n1 = count();' +
+    'var src = NM.app.getText();' +
+    'return { n0: n0, n1: n1, merged: src.indexOf("三、公式行内：") >= 0, active: NM.live.isActive() };' +
+    '})()');
+  check('实时模式：块尾 Delete 把下一段并进来', del.n1 === del.n0 - 1 && del.merged && del.active, JSON.stringify(del));
+  await js('NM.live.commit()');
+
+  const cellKeys = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.type === "table"; });' +
+    'NM.live.start(i, {});' +
+    'var blk = findBlk(i);' +
+    'var table = blk.querySelector("table");' +
+    'var cell = table.querySelector("tbody tr td");' +
+    'cell.appendChild(document.createTextNode("★"));' +
+    'blk.dispatchEvent(new Event("input", { bubbles: true }));' +
+    'var starInSrc = NM.app.getText().indexOf("★") >= 0;' +
+    'var r = document.createRange(); r.selectNodeContents(cell); r.collapse(false);' +
+    'var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);' +
+    'cell.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));' +
+    'var an = window.getSelection().anchorNode;' +
+    'var el = an && an.nodeType === 1 ? an : (an && an.parentElement);' +
+    'var nextCell = el && el.closest ? el.closest("td,th") : null;' +
+    'var moved = !!nextCell && nextCell !== cell;' +
+    'var rows0 = table.querySelectorAll("tbody tr").length;' +
+    'var last = table.querySelector("tbody tr:last-child td:last-child");' +
+    'var r2 = document.createRange(); r2.selectNodeContents(last); r2.collapse(false);' +
+    'sel.removeAllRanges(); sel.addRange(r2);' +
+    'last.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));' +
+    'var rows1 = table.querySelectorAll("tbody tr").length;' +
+    'return { starInSrc: starInSrc, moved: moved, rows0: rows0, rows1: rows1 };' +
+    '})()');
+  check('实时模式：单元格内直接改 + Tab 移动 + 末格 Tab 加行', cellKeys.starInSrc && cellKeys.moved && cellKeys.rows1 === cellKeys.rows0 + 1, JSON.stringify(cellKeys));
+  await js('NM.live.commit()');
+
+  const click = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("引用块") >= 0; });' +
+    'var blk = findBlk(i);' +
+    'blk.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));' +
+    'var editing = blk.getAttribute("contenteditable") === "true";' +
+    'var idx = NM.live.activeBlockIndex();' +
+    'NM.live.commit();' +
+    'return { editing: editing, idx: idx, i: i, idle: !NM.live.isActive() };' +
+    '})()');
+  check('实时模式：鼠标点块直接进入编辑', click.editing && click.idx === click.i && click.idle, JSON.stringify(click));
+
+  /* 5f. 只点不改不应改动源码（点进去再点走，文档不能变成已修改） */
+  const drift = await js('(function () {' +
+    'var before = NM.app.getText();' +
+    'var dirtyBefore = NM.app.isDirty();' +
+    'var n = NM.app.blocks().length;' +
+    'var started = 0;' +
+    'for (var i = 0; i < n; i++) {' +
+    ' var b = NM.app.blocks()[i];' +
+    ' if (!b || b.hidden) continue;' +
+    ' if (!NM.live.start(i, {})) continue;' +
+    ' started++;' +
+    ' NM.live.commit();' +
+    '}' +
+    'var after = NM.app.getText();' +
+    'var changed = [];' +
+    'if (before !== after) {' +
+    ' var a = before.split("\\n"), c = after.split("\\n");' +
+    ' for (var k = 0; k < Math.max(a.length, c.length); k++) if (a[k] !== c[k]) changed.push({ line: k, before: a[k], after: c[k] });' +
+    '}' +
+    'return { same: before === after, started: started, changed: changed.slice(0, 6) };' +
+    '})()');
+  check('实时模式：逐块点进去再退出不改动源码', drift.same && drift.started >= 15, JSON.stringify(drift));
+
+  /* 5g. 任务清单：改文字写回源码（复选框后的空格不能多出来） */
+  const taskEdit = await js('(function () {' +
+    'var findBlk = function (i) { return Array.prototype.filter.call(document.querySelectorAll(".blk"), function (e) { return +e.dataset.i === i; })[0]; };' +
+    'var bs = NM.app.blocks();' +
+    'var i = bs.findIndex(function (b) { return b.raw.indexOf("主题切换") >= 0; });' +
+    'NM.live.start(i, {});' +
+    'var blk = findBlk(i);' +
+    'var li = blk.querySelectorAll("li")[0];' +
+    'var tn = li.lastChild;' +
+    'tn.nodeValue = tn.nodeValue + "！";' +
+    'blk.dispatchEvent(new Event("input", { bubbles: true }));' +
+    'var raw = NM.app.blocks()[i].raw;' +
+    'NM.live.commit();' +
+    'return { raw: raw.slice(0, 48), ok: raw.indexOf("- [x] 主题切换！") >= 0, dbl: raw.indexOf("- [x]  主题切换") >= 0 };' +
+    '})()');
+  check('实时模式：任务清单改文字写回源码', taskEdit.ok && !taskEdit.dbl, taskEdit.raw);
 
   /* 6. 模式切换 */
   await js('NM.app.setMode("split")');
